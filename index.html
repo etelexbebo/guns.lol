@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'; object-src 'none'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>rb_do Profile</title>
     <style>
         * {
@@ -940,10 +942,10 @@
             <div class="profile-footer">
 
                 <div class="social-links">
-                    <a href="https://discord.gg/prhwM54B5P" target="_blank">
+                    <a href="https://discord.gg/prhwM54B5P" target="_blank" rel="noopener noreferrer">
                         <img src="assets/discord.png" alt="Discord" class="social-icon">
                     </a>
-                        <a href="https://www.tiktok.com/@rb_do" target="_blank">
+                        <a href="https://www.tiktok.com/@rb_do" target="_blank" rel="noopener noreferrer">
                         <img src="assets/tiktok.png" alt="TikTok" class="social-icon">
                     </a>
                 </div>
@@ -1047,7 +1049,7 @@
     </audio>
 
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js" integrity="sha512-16esztaSRplJROstbIIdwX3N97V1+pZvV33ABoG1H2OyTttBxEGkTsoIVsiP1iaTtM8b3+hu2kB6pQ4Clr5yug==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
 
     <script src="script.js"></script>

@@ -22,5 +22,12 @@ build/
 *.log
 
 # Local development
+.env
+.env.*
 .env.local
 .env.*.local
+
+# Credentials
+*.pem
+*.key
+credentials.json
