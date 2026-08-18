@@ -1,62 +1,198 @@
 let hasUserInteracted = false;
 
-function initMedia() {
-  console.log("initMedia called");
-  const backgroundMusic = document.getElementById('background-music');
-  const backgroundVideo = document.getElementById('background');
-  if (!backgroundMusic || !backgroundVideo) {
-    console.error("Media elements not found");
-    return;
+function logError(context, error) {
+  if (error === undefined) {
+    console.error(`[guns.lol] ${context}`);
+  } else {
+    console.error(`[guns.lol] ${context}`, error);
   }
-  backgroundMusic.volume = 0.3;
-  backgroundVideo.muted = true; 
+}
 
-  
-  backgroundVideo.play().catch(err => {
-    console.error("Failed to play background video:", err);
+function requireElement(id) {
+  const element = document.getElementById(id);
+  if (!element) {
+    throw new Error(`Required element #${id} is missing from the document`);
+  }
+  return element;
+}
+
+function requireSelector(selector) {
+  const element = document.querySelector(selector);
+  if (!element) {
+    throw new Error(`Required element "${selector}" is missing from the document`);
+  }
+  return element;
+}
+
+const storage = {
+  get(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch (err) {
+      logError(`Unable to read "${key}" from localStorage`, err);
+      return null;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch (err) {
+      logError(`Unable to persist "${key}" to localStorage`, err);
+      return false;
+    }
+  }
+};
+
+const pendingPlayback = new Map();
+
+function describeMediaError(media) {
+  const error = media.error;
+  if (!error) {
+    return 'unknown media error';
+  }
+  return `code ${error.code}${error.message ? `: ${error.message}` : ''}`;
+}
+
+function watchMediaErrors(media, description) {
+  media.addEventListener('error', () => {
+    logError(`${description} failed to load (${describeMediaError(media)}) [src: ${media.currentSrc || media.src}]`);
   });
 }
 
-// Initialize media elements
-initMedia();
-const startScreen = document.getElementById('start-screen');
-const startText = document.getElementById('start-text');
-const startNote = document.getElementById('start-note');
-const profileName = document.getElementById('profile-name');
-const profileBio = document.getElementById('profile-bio');
-const visitorCount = document.getElementById('visitor-count');
-const backgroundMusic = document.getElementById('background-music');
-const hackerMusic = document.getElementById('hacker-music');
-const rainMusic = document.getElementById('rain-music');
-const animeMusic = document.getElementById('anime-music');
-const carMusic = document.getElementById('car-music');
-const homeButton = document.getElementById('home-theme');
-const hackerButton = document.getElementById('hacker-theme');
-const rainButton = document.getElementById('rain-theme');
-const animeButton = document.getElementById('anime-theme');
-const carButton = document.getElementById('car-theme');
-const resultsButtonContainer = document.getElementById('results-button-container');
-const resultsButton = document.getElementById('results-theme');
-const volumeIcon = document.getElementById('volume-icon');
-const volumeSlider = document.getElementById('volume-slider');
-const transparencySlider = document.getElementById('transparency-slider');
-const backgroundVideo = document.getElementById('background');
-const hackerOverlay = document.getElementById('hacker-overlay');
-const snowOverlay = document.getElementById('snow-overlay');
-const glitchOverlay = document.querySelector('.glitch-overlay');
-const profileBlock = document.getElementById('profile-block');
-const skillsBlock = document.getElementById('skills-block');
-const pythonBar = document.getElementById('python-bar');
-const cppBar = document.getElementById('cpp-bar');
-  const csharpBar = document.getElementById('csharp-bar');
-  const resultsHint = document.getElementById('results-hint');
-  const profilePicture = document.querySelector('.profile-picture');
-  const profileContainer = document.querySelector('.profile-container');
+function playMedia(media, description) {
+  const attempt = media.play();
+  if (!attempt || typeof attempt.catch !== 'function') {
+    return Promise.resolve(true);
+  }
+  return attempt.then(() => true).catch(err => {
+    logError(`Failed to play ${description}`, err);
+    if (!hasUserInteracted) {
+      pendingPlayback.set(media, description);
+    }
+    return false;
+  });
+}
+
+function retryPendingPlayback() {
+  hasUserInteracted = true;
+  const queued = Array.from(pendingPlayback.entries());
+  pendingPlayback.clear();
+  queued.forEach(([media, description]) => {
+    media.play().catch(err => {
+      logError(`Retrying playback of ${description} after user interaction failed`, err);
+    });
+  });
+}
+
+document.addEventListener('pointerdown', retryPendingPlayback);
+document.addEventListener('keydown', retryPendingPlayback);
+
+function wrapCallback(label, callback) {
+  if (typeof callback !== 'function') {
+    return callback;
+  }
+  return function wrappedCallback(...args) {
+    try {
+      return callback.apply(this, args);
+    } catch (err) {
+      logError(`${label} callback failed`, err);
+      return undefined;
+    }
+  };
+}
+
+// GSAP is loaded from a CDN, so it can be missing at runtime. Animations then
+// degrade to running their completion callbacks so state transitions still happen.
+function runAnimation(label, run, vars) {
+  const onComplete = vars && vars.onComplete;
+  if (typeof gsap === 'undefined') {
+    logError(`${label} skipped: GSAP is not available`);
+  } else {
+    try {
+      return run();
+    } catch (err) {
+      logError(`${label} failed`, err);
+    }
+  }
+  if (typeof onComplete === 'function') {
+    onComplete();
+  }
+  return null;
+}
+
+const animation = {
+  to(target, vars) {
+    const safeVars = { ...vars, onComplete: wrapCallback('animation.to', vars.onComplete) };
+    return runAnimation('animation.to', () => gsap.to(target, safeVars), safeVars);
+  },
+  fromTo(target, fromVars, toVars) {
+    const safeVars = { ...toVars, onComplete: wrapCallback('animation.fromTo', toVars.onComplete) };
+    return runAnimation('animation.fromTo', () => gsap.fromTo(target, fromVars, safeVars), safeVars);
+  }
+};
+
+function initMedia() {
+  const backgroundMusic = requireElement('background-music');
+  const backgroundVideo = requireElement('background');
+  backgroundMusic.volume = 0.3;
+  backgroundVideo.muted = true;
+  playMedia(backgroundVideo, 'the background video');
+}
+
+try {
+  initMedia();
+} catch (err) {
+  logError('Media initialization failed', err);
+}
+
+const startScreen = requireElement('start-screen');
+const startText = requireElement('start-text');
+const startNote = requireElement('start-note');
+const profileName = requireElement('profile-name');
+const profileBio = requireElement('profile-bio');
+const visitorCount = requireElement('visitor-count');
+const backgroundMusic = requireElement('background-music');
+const hackerMusic = requireElement('hacker-music');
+const rainMusic = requireElement('rain-music');
+const animeMusic = requireElement('anime-music');
+const carMusic = requireElement('car-music');
+const homeButton = requireElement('home-theme');
+const hackerButton = requireElement('hacker-theme');
+const rainButton = requireElement('rain-theme');
+const animeButton = requireElement('anime-theme');
+const carButton = requireElement('car-theme');
+const resultsButtonContainer = requireElement('results-button-container');
+const resultsButton = requireElement('results-theme');
+const volumeIcon = requireElement('volume-icon');
+const volumeSlider = requireElement('volume-slider');
+const transparencySlider = requireElement('transparency-slider');
+const backgroundVideo = requireElement('background');
+const hackerOverlay = requireElement('hacker-overlay');
+const snowOverlay = requireElement('snow-overlay');
+const glitchOverlay = requireSelector('.glitch-overlay');
+const profileBlock = requireElement('profile-block');
+const skillsBlock = requireElement('skills-block');
+const pythonBar = requireElement('python-bar');
+const cppBar = requireElement('cpp-bar');
+  const csharpBar = requireElement('csharp-bar');
+  const resultsHint = requireElement('results-hint');
+  const profilePicture = requireSelector('.profile-picture');
+  const profileContainer = requireSelector('.profile-container');
   const socialIcons = document.querySelectorAll('.social-icon');
   const badges = document.querySelectorAll('.badge');
 
+  watchMediaErrors(backgroundVideo, 'The background video');
+  [
+    [backgroundMusic, 'The home theme music'],
+    [hackerMusic, 'The hacker theme music'],
+    [rainMusic, 'The rain theme music'],
+    [animeMusic, 'The anime theme music'],
+    [carMusic, 'The car theme music']
+  ].forEach(([media, description]) => watchMediaErrors(media, description));
+
   
-  const cursor = document.querySelector('.custom-cursor');
+  const cursor = requireSelector('.custom-cursor');
   const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
 
   if (isTouchDevice) {
@@ -127,38 +263,62 @@ const cppBar = document.getElementById('cpp-bar');
   }, 500);
 
 
+  const DEFAULT_VISITOR_COUNT = 921234;
+
   function initializeVisitorCounter() {
-    let totalVisitors = localStorage.getItem('totalVisitorCount');
-    if (!totalVisitors) {
-      totalVisitors = 921234;
-      localStorage.setItem('totalVisitorCount', totalVisitors);
-    } else {
-      totalVisitors = parseInt(totalVisitors);
+    const storedValue = storage.get('totalVisitorCount');
+    let totalVisitors = storedValue === null ? NaN : parseInt(storedValue, 10);
+    if (!Number.isFinite(totalVisitors)) {
+      if (storedValue !== null) {
+        logError(`Discarding unreadable visitor count "${storedValue}"`);
+      }
+      totalVisitors = DEFAULT_VISITOR_COUNT;
+      storage.set('totalVisitorCount', totalVisitors);
     }
 
-    const hasVisited = localStorage.getItem('hasVisited');
-    if (!hasVisited) {
+    if (!storage.get('hasVisited')) {
       totalVisitors++;
-      localStorage.setItem('totalVisitorCount', totalVisitors);
-      localStorage.setItem('hasVisited', 'true');
+      storage.set('totalVisitorCount', totalVisitors);
+      storage.set('hasVisited', 'true');
     }
 
     visitorCount.textContent = totalVisitors.toLocaleString();
   }
 
 
-  initializeVisitorCounter();
+  try {
+    initializeVisitorCounter();
+  } catch (err) {
+    logError('Visitor counter failed to initialize', err);
+    visitorCount.textContent = DEFAULT_VISITOR_COUNT.toLocaleString();
+  }
 
 
-  startScreen.addEventListener('click', () => {
+  function initCursorTrail() {
+    if (typeof cursorTrailEffect !== 'function') {
+      logError('Cursor trail effect skipped: cursorTrailEffect is not loaded');
+      return false;
+    }
+    try {
+      new cursorTrailEffect({
+        length: 10,
+        size: 8,
+        speed: 0.2
+      });
+      return true;
+    } catch (err) {
+      logError('Failed to initialize the cursor trail effect', err);
+      return false;
+    }
+  }
+
+  function enterSite() {
     startScreen.classList.add('hidden');
     startNote.classList.add('hidden');
     backgroundMusic.muted = false;
-    backgroundMusic.play().catch(err => {
-      console.error("Failed to play music after start screen click:", err);
-    });
+    playMedia(backgroundMusic, 'the home theme music');
     profileBlock.classList.remove('hidden');
-    gsap.fromTo(profileBlock,
+    animation.fromTo(profileBlock,
       { opacity: 0, y: -50 },
       { opacity: 1, y: 0, duration: 1, ease: 'power2.out', onComplete: () => {
         profileBlock.classList.add('profile-appear');
@@ -166,51 +326,17 @@ const cppBar = document.getElementById('cpp-bar');
       }}
     );
     if (!isTouchDevice) {
-      try {
-        new cursorTrailEffect({
-          length: 10,
-          size: 8,
-          speed: 0.2
-        });
-        console.log("Cursor trail initialized");
-      } catch (err) {
-        console.error("Failed to initialize cursor trail effect:", err);
-      }
+      initCursorTrail();
     }
     typeWriterName();
     typeWriterBio();
-  });
+  }
+
+  startScreen.addEventListener('click', enterSite);
 
   startScreen.addEventListener('touchstart', (e) => {
     e.preventDefault();
-    startScreen.classList.add('hidden');
-    startNote.classList.add('hidden');
-    backgroundMusic.muted = false;
-    backgroundMusic.play().catch(err => {
-      console.error("Failed to play music after start screen touch:", err);
-    });
-    profileBlock.classList.remove('hidden');
-    gsap.fromTo(profileBlock,
-      { opacity: 0, y: -50 },
-      { opacity: 1, y: 0, duration: 1, ease: 'power2.out', onComplete: () => {
-        profileBlock.classList.add('profile-appear');
-        profileContainer.classList.add('orbit');
-      }}
-    );
-    if (!isTouchDevice) {
-      try {
-        new cursorTrailEffect({
-          length: 10,
-          size: 8,
-          speed: 0.2
-        });
-        console.log("Cursor trail initialized");
-      } catch (err) {
-        console.error("Failed to initialize cursor trail effect:", err);
-      }
-    }
-    typeWriterName();
-    typeWriterBio();
+    enterSite();
   });
 
 
@@ -391,12 +517,14 @@ const cppBar = document.getElementById('cpp-bar');
     }
     document.documentElement.style.setProperty('--primary-color', primaryColor);
 
-    gsap.to(backgroundVideo, {
+    animation.to(backgroundVideo, {
       opacity: 0,
       duration: 0.5,
       ease: 'power2.in',
       onComplete: () => {
         backgroundVideo.src = videoSrc;
+        backgroundVideo.load();
+        playMedia(backgroundVideo, `the ${themeClass} background video`);
 
         if (currentAudio) {
           currentAudio.pause();
@@ -405,7 +533,7 @@ const cppBar = document.getElementById('cpp-bar');
         currentAudio = audio;
         currentAudio.volume = volumeSlider.value;
         currentAudio.muted = isMuted;
-        currentAudio.play().catch(err => console.error("Failed to play theme music:", err));
+        playMedia(currentAudio, `the ${themeClass} music`);
 
         document.body.classList.remove('home-theme', 'hacker-theme', 'rain-theme', 'anime-theme', 'car-theme');
         document.body.classList.add(themeClass);
@@ -425,10 +553,10 @@ const cppBar = document.getElementById('cpp-bar');
           skillsBlock.classList.add('hidden');
           resultsHint.classList.add('hidden');
           profileBlock.classList.remove('hidden');
-          gsap.to(profileBlock, { x: 0, opacity: 1, duration: 0.5, ease: 'power2.out' });
+          animation.to(profileBlock, { x: 0, opacity: 1, duration: 0.5, ease: 'power2.out' });
         }
 
-        gsap.to(backgroundVideo, {
+        animation.to(backgroundVideo, {
           opacity: 1,
           duration: 0.5,
           ease: 'power2.out',
@@ -505,7 +633,7 @@ const cppBar = document.getElementById('cpp-bar');
     const tiltX = (mouseY / rect.height) * maxTilt;
     const tiltY = -(mouseX / rect.width) * maxTilt;
 
-    gsap.to(element, {
+    animation.to(element, {
       rotationX: tiltX,
       rotationY: tiltY,
       duration: 0.3,
@@ -527,7 +655,7 @@ const cppBar = document.getElementById('cpp-bar');
   });
 
   profileBlock.addEventListener('mouseleave', () => {
-    gsap.to(profileBlock, {
+    animation.to(profileBlock, {
       rotationX: 0,
       rotationY: 0,
       duration: 0.5,
@@ -535,7 +663,7 @@ const cppBar = document.getElementById('cpp-bar');
     });
   });
   profileBlock.addEventListener('touchend', () => {
-    gsap.to(profileBlock, {
+    animation.to(profileBlock, {
       rotationX: 0,
       rotationY: 0,
       duration: 0.5,
@@ -544,7 +672,7 @@ const cppBar = document.getElementById('cpp-bar');
   });
 
   skillsBlock.addEventListener('mouseleave', () => {
-    gsap.to(skillsBlock, {
+    animation.to(skillsBlock, {
       rotationX: 0,
       rotationY: 0,
       duration: 0.5,
@@ -552,7 +680,7 @@ const cppBar = document.getElementById('cpp-bar');
     });
   });
   skillsBlock.addEventListener('touchend', () => {
-    gsap.to(skillsBlock, {
+    animation.to(skillsBlock, {
       rotationX: 0,
       rotationY: 0,
       duration: 0.5,
@@ -598,7 +726,7 @@ const cppBar = document.getElementById('cpp-bar');
   let isShowingSkills = false;
   resultsButton.addEventListener('click', () => {
     if (!isShowingSkills) {
-      gsap.to(profileBlock, {
+      animation.to(profileBlock, {
         x: -100,
         opacity: 0,
         duration: 0.5,
@@ -606,19 +734,19 @@ const cppBar = document.getElementById('cpp-bar');
         onComplete: () => {
           profileBlock.classList.add('hidden');
           skillsBlock.classList.remove('hidden');
-          gsap.fromTo(skillsBlock,
+          animation.fromTo(skillsBlock,
             { x: 100, opacity: 0 },
             { x: 0, opacity: 1, duration: 0.5, ease: 'power2.out' }
           );
-          gsap.to(pythonBar, { width: '87%', duration: 2, ease: 'power2.out' });
-          gsap.to(cppBar, { width: '75%', duration: 2, ease: 'power2.out' });
-          gsap.to(csharpBar, { width: '80%', duration: 2, ease: 'power2.out' });
+          animation.to(pythonBar, { width: '87%', duration: 2, ease: 'power2.out' });
+          animation.to(cppBar, { width: '75%', duration: 2, ease: 'power2.out' });
+          animation.to(csharpBar, { width: '80%', duration: 2, ease: 'power2.out' });
         }
       });
       resultsHint.classList.remove('hidden');
       isShowingSkills = true;
     } else {
-      gsap.to(skillsBlock, {
+      animation.to(skillsBlock, {
         x: 100,
         opacity: 0,
         duration: 0.5,
@@ -626,7 +754,7 @@ const cppBar = document.getElementById('cpp-bar');
         onComplete: () => {
           skillsBlock.classList.add('hidden');
           profileBlock.classList.remove('hidden');
-          gsap.fromTo(profileBlock,
+          animation.fromTo(profileBlock,
             { x: -100, opacity: 0 },
             { x: 0, opacity: 1, duration: 0.5, ease: 'power2.out' }
           );
@@ -640,7 +768,7 @@ const cppBar = document.getElementById('cpp-bar');
   resultsButton.addEventListener('touchstart', (e) => {
     e.preventDefault();
     if (!isShowingSkills) {
-      gsap.to(profileBlock, {
+      animation.to(profileBlock, {
         x: -100,
         opacity: 0,
         duration: 0.5,
@@ -648,19 +776,19 @@ const cppBar = document.getElementById('cpp-bar');
         onComplete: () => {
           profileBlock.classList.add('hidden');
           skillsBlock.classList.remove('hidden');
-          gsap.fromTo(skillsBlock,
+          animation.fromTo(skillsBlock,
             { x: 100, opacity: 0 },
             { x: 0, opacity: 1, duration: 0.5, ease: 'power2.out' }
           );
-          gsap.to(pythonBar, { width: '87%', duration: 2, ease: 'power2.out' });
-          gsap.to(cppBar, { width: '75%', duration: 2, ease: 'power2.out' });
-          gsap.to(csharpBar, { width: '80%', duration: 2, ease: 'power2.out' });
+          animation.to(pythonBar, { width: '87%', duration: 2, ease: 'power2.out' });
+          animation.to(cppBar, { width: '75%', duration: 2, ease: 'power2.out' });
+          animation.to(csharpBar, { width: '80%', duration: 2, ease: 'power2.out' });
         }
       });
       resultsHint.classList.remove('hidden');
       isShowingSkills = true;
     } else {
-      gsap.to(skillsBlock, {
+      animation.to(skillsBlock, {
         x: 100,
         opacity: 0,
         duration: 0.5,
@@ -668,7 +796,7 @@ const cppBar = document.getElementById('cpp-bar');
         onComplete: () => {
           skillsBlock.classList.add('hidden');
           profileBlock.classList.remove('hidden');
-          gsap.fromTo(profileBlock,
+          animation.fromTo(profileBlock,
             { x: -100, opacity: 0 },
             { x: 0, opacity: 1, duration: 0.5, ease: 'power2.out' }
           );
