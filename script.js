@@ -127,14 +127,14 @@ const cppBar = document.getElementById('cpp-bar');
   }, 500);
 
 
+  const DEFAULT_VISITOR_COUNT = 921234;
+
   function initializeVisitorCounter() {
-    let totalVisitors = localStorage.getItem('totalVisitorCount');
-    if (!totalVisitors) {
-      totalVisitors = 921234;
-      localStorage.setItem('totalVisitorCount', totalVisitors);
-    } else {
-      totalVisitors = parseInt(totalVisitors);
-    }
+    const storedVisitors = parseInt(localStorage.getItem('totalVisitorCount'), 10);
+    let totalVisitors = Number.isSafeInteger(storedVisitors) && storedVisitors >= 0
+      ? storedVisitors
+      : DEFAULT_VISITOR_COUNT;
+    localStorage.setItem('totalVisitorCount', totalVisitors);
 
     const hasVisited = localStorage.getItem('hasVisited');
     if (!hasVisited) {
