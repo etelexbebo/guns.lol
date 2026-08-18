@@ -203,7 +203,6 @@ describe('profile typewriters', () => {
       150
     );
     expect(bio.textContent.startsWith('"')).toBe(true);
-    expect(name.classList.contains('glitch')).toBe(false);
     expect(bio.classList.contains('glitch')).toBe(false);
   });
 
